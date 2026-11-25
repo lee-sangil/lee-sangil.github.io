@@ -87,6 +87,11 @@
   }
 }
 
+// Keep the text column beside a floated teaser for the full excerpt height.
+.archive__item-text {
+  display: flow-root;
+}
+
 .archive__item-excerpt {
   margin-top: 0;
   font-size: $type-size-6;

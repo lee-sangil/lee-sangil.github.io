@@ -36,9 +36,9 @@ We provide the following TAR.GZ files containing image frames, events, imu data.
 
 | Preview | Name | Download | Description |
 |:-------:|------|----------|-------------|
-| <img src="/assets/image/thumbnail/larr-dvs-de-dataset/indoor1_preview.gif" width=150/> | indoor1 | [TGZ](https://icsl.snu.ac.kr/sangillee/indoor1.tar.gz) (66MB) | • Indoor <br> • Manual movement |
-| <img src="/assets/image/thumbnail/larr-dvs-de-dataset/outdoor1_preview.gif" width=150/> | outdoor1 | [TGZ](https://icsl.snu.ac.kr/sangillee/outdoor1.tar.gz) (12MB) | • Outdoor <br> • Day <br> • One vehicle <br> • Camera stops moving later |
-| <img src="/assets/image/thumbnail/larr-dvs-de-dataset/outdoor2_preview.gif" width=150/> | outdoor2 | [TGZ](https://icsl.snu.ac.kr/sangillee/outdoor2.tar.gz) (9MB) | • Outdoor <br> • Day <br> • One motorcycle |
-| <img src="/assets/image/thumbnail/larr-dvs-de-dataset/outdoor3_preview.gif" width=150/> | outdoor3 | [TGZ](https://icsl.snu.ac.kr/sangillee/outdoor3.tar.gz) (16MB) | • Outdoor <br> • Night <br> • Three vehicles |
+| <img src="/assets/image/larr-dvs-de-dataset/indoor1_preview.gif" width=150/> | indoor1 | [TGZ](https://icsl.snu.ac.kr/sangillee/indoor1.tar.gz) (66MB) | • Indoor <br> • Manual movement |
+| <img src="/assets/image/larr-dvs-de-dataset/outdoor1_preview.gif" width=150/> | outdoor1 | [TGZ](https://icsl.snu.ac.kr/sangillee/outdoor1.tar.gz) (12MB) | • Outdoor <br> • Day <br> • One vehicle <br> • Camera stops moving later |
+| <img src="/assets/image/larr-dvs-de-dataset/outdoor2_preview.gif" width=150/> | outdoor2 | [TGZ](https://icsl.snu.ac.kr/sangillee/outdoor2.tar.gz) (9MB) | • Outdoor <br> • Day <br> • One motorcycle |
+| <img src="/assets/image/larr-dvs-de-dataset/outdoor3_preview.gif" width=150/> | outdoor3 | [TGZ](https://icsl.snu.ac.kr/sangillee/outdoor3.tar.gz) (16MB) | • Outdoor <br> • Night <br> • Three vehicles |
 
 For questions, comments, or suggestions, please feel free to send me an email.

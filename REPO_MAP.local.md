@@ -32,7 +32,7 @@
 | `assets/css/` | 사이트 스타일시트 진입점과 글꼴 등 CSS 리소스. |
 | `assets/download/` | CV와 학위 논문 PDF. |
 | `assets/image/` | 프로필/썸네일, 헤더, 파비콘, 여행·로그 사진, 텍스처. |
-| `assets/image/thumbnail/larr-dvs-de-dataset/` | LARR DVS 데이터셋 관련 썸네일 이미지. |
+| `assets/image/larr-dvs-de-dataset/` | LARR DVS 데이터셋 관련 썸네일 이미지. |
 | `assets/js/` | 사이트 검색 및 브라우저 동작 스크립트. `lunr/` 검색 라이브러리, `plugins/` 보조 플러그인, `vendor/` 외부 라이브러리. |
 | `assets/model/mujoco/` | MuJoCo 시각화에 사용하는 모델 리소스. |
 | `assets/solar/` | 태양계 데모 앱 정적 리소스. `js/` 실행 코드, `assets/images/`, `icons/`, `audios/`, `models/` 데모 자산. |

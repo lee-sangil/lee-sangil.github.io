@@ -1,0 +1,210 @@
+<div class="spring-mass-demo">
+<style>
+.spring-mass-demo{position:relative;width:100%;background:#131b27;border-radius:6px;overflow:hidden}
+.spring-mass-demo > .lil-gui{position:absolute;top:0;right:0;z-index:2;max-width:100%;--width:230px;--name-width:56%}
+/* Keep font sizes consistent while retaining lil-gui touch target spacing. */
+.spring-mass-demo > .lil-gui.lil-root{--font-size:11px;--input-font-size:11px;max-height:100%;overflow-y:auto;overscroll-behavior:contain}
+.spring-mass-demo .lil-gui label.lil-controller{color:inherit;margin-bottom:0}
+.spring-mass-demo canvas{display:block;width:100%;height:auto;aspect-ratio:5/3;min-height:340px;touch-action:none;cursor:grab;outline-offset:-3px}
+.spring-mass-demo canvas:focus:not(:focus-visible),
+.spring-mass-demo .lil-gui :focus:not(:focus-visible){outline:none!important;box-shadow:none!important}
+.spring-mass-demo canvas:focus-visible{outline:2px solid #aaa;outline-offset:-2px}
+.spring-mass-demo .fullscreen{fill:lightgray;position:absolute;top:1vh;left:1vw;margin:5px;width:24px;height:24px;cursor:pointer;z-index:10}
+.spring-mass-demo .fullscreen:hover{background-color:rgba(255,255,255,.3);border-radius:50%}
+.spring-mass-demo [data-fullscreen="leave"]{visibility:hidden}
+.spring-mass-demo.is-fullscreen{position:fixed;top:0;left:0;width:100%;height:100vh;height:100dvh;z-index:1000;border-radius:0}
+.spring-mass-demo.is-fullscreen canvas{height:100%;min-height:0;aspect-ratio:auto}
+.spring-mass-demo .lil-gui label.lil-boolean{display:flex;align-items:center}
+.spring-mass-demo .lil-gui .lil-boolean .lil-name{flex:1;min-width:0}
+.spring-mass-demo .lil-gui .lil-boolean .lil-widget{flex:0 0 20px;margin-left:auto}
+.spring-mass-demo .lil-gui .lil-number input{text-align:right;padding-right:6px}
+.spring-mass-demo .lil-gui input[type="number"]{appearance:textfield;-moz-appearance:textfield}
+.spring-mass-demo .lil-gui input[type="number"]::-webkit-inner-spin-button,
+.spring-mass-demo .lil-gui input[type="number"]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+</style>
+<canvas width="1000" height="600" tabindex="0" role="img" aria-label="Position versus time for an undamped harmonic oscillator. Drag horizontally to move time. Pinch to zoom. Scroll zooms position; Ctrl+scroll zooms time. Use Controls to toggle numerical methods and change the time step.">Canvas 2D is required for this graph.</canvas>
+<svg class="fullscreen" data-fullscreen="enter" role="button" tabindex="0" aria-label="Enter Fullscreen" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><title>Enter Fullscreen</title><path d="M5,5H10V7H7V10H5V5M14,5H19V10H17V7H14V5M17,14H19V19H14V17H17V14M10,17V19H5V14H7V17H10Z" /></svg>
+<svg class="fullscreen" data-fullscreen="leave" role="button" tabindex="0" aria-label="Leave Fullscreen" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><title>Leave Fullscreen</title><path d="M14,14H19V16H16V19H14V14M5,14H10V19H8V16H5V14M8,5H10V10H5V8H8V5M19,8V10H14V5H16V8H19Z" /></svg>
+<script>
+(()=>{
+'use strict';
+const DP_C=[0,1/5,3/10,4/5,8/9,1,1];
+const DP_A=[[],[1/5],[3/40,9/40],[44/45,-56/15,32/9],[19372/6561,-25360/2187,64448/6561,-212/729],[9017/3168,-355/33,46732/5247,49/176,-5103/18656],[35/384,0,500/1113,125/192,-2187/6784,11/84]];
+const DP_B5=[35/384,0,500/1113,125/192,-2187/6784,11/84,0];
+const DP_B4=[5179/57600,0,7571/16695,393/640,-92097/339200,187/2100,1/40];
+const DP_P=[
+ [1,-8048581381/2820520608,8663915743/2820520608,-12715105075/11282082432],
+ [0,0,0,0],
+ [0,131558114200/32700410799,-68118460800/10900136933,87487479700/32700410799],
+ [0,-1754552775/470086768,14199869525/1410260304,-10690763975/1880347072],
+ [0,127303824393/49829197408,-318862633887/49829197408,701980252875/199316789632],
+ [0,-282668133/205662961,2019193451/616988883,-1453857185/822651844],
+ [0,40617522/29380423,-110615467/29380423,69997945/29380423]
+];
+function solveRK45(derivative,initial,tEnd,maxStep,rtol=RK45_RTOL,atol=RK45_ATOL,keepFrom=0){
+ if(!(tEnd>0&&maxStep>0&&rtol>0&&atol>0))throw Error('Invalid RK45 parameters');
+ const point=(t,z)=>({t,x:z[0],y:z[1],vx:z[2],vy:z[3]});
+ let t=0,z=initial.slice(),h=Math.min(maxStep,tEnd),first=derivative(0,z),rejected=false;
+ const out=[point(t,z)];out.stats={accepted:0,rejected:0};
+ for(let attempts=0;t<tEnd;attempts++){
+  if(attempts>=250000)throw Error('RK45 step limit exceeded');
+  const remaining=tEnd-t,d=Math.min(h,maxStep,remaining),nextT=d===remaining?tEnd:t+d;
+  if(nextT===t||d<32*Number.EPSILON*Math.max(1,Math.abs(t)))throw Error('RK45 step too small');
+  const k=[first];
+  for(let stage=1;stage<7;stage++){
+   const trial=z.map((v,i)=>v+d*DP_A[stage].reduce((sum,a,j)=>sum+a*k[j][i],0));
+   k.push(derivative(stage>=5?nextT:t+DP_C[stage]*d,trial));
+  }
+  const next=z.map((v,i)=>v+d*DP_B5.reduce((sum,b,j)=>sum+b*k[j][i],0));
+  const errors=z.map((v,i)=>d*DP_B5.reduce((sum,b,j)=>sum+(b-DP_B4[j])*k[j][i],0));
+  const errorNorm=Math.sqrt(errors.reduce((sum,e,i)=>sum+(e/(atol+rtol*Math.max(Math.abs(z[i]),Math.abs(next[i]))))**2,0)/z.length);
+  if(!Number.isFinite(errorNorm)||next.some(v=>!Number.isFinite(v)))throw Error('Nonfinite RK45 state');
+  let factor=errorNorm===0?5:Math.max(.2,Math.min(5,.9*errorNorm**(-1/5)));
+  if(errorNorm<=1){
+   const p=point(nextT,next);
+   // Keep one point before the view for the segment crossing its left edge.
+   if(nextT<keepFrom)out[0]=p;else out.push(p);out.stats.accepted++;
+   t=nextT;z=next;first=k[6];
+   if(rejected)factor=Math.min(1,factor);
+   rejected=false;
+  }else {out.stats.rejected++;rejected=true;factor=Math.min(1,factor);}
+  h=Math.min(maxStep,d*factor);
+ }
+ return out;
+}
+const RK45_RTOL=1e-3,RK45_ATOL=1e-6;
+const METHODS=[{id:'euler',name:'Explicit Euler',color:'#ffb454'},{id:'implicit',name:'Implicit Euler',color:'#e8d66c'},{id:'semi',name:'Semi-implicit Euler',color:'#67c8e8'},{id:'verlet',name:'Velocity Verlet',color:'#9da9ff'},{id:'rk4',name:'RK4',color:'#76dcac'},{id:'rk45',name:'RK45',color:'#f181bb'}];
+function simulate(method,h,T=20,viewStart=0,omega=1){
+ const ratio=omega*omega;
+ if(method==='rk45')return solveRK45((t,z)=>[z[2],z[3],-ratio*z[0],0],[1,0,0,0],T,h,RK45_RTOL,RK45_ATOL,viewStart);
+ let t=0,x=1,v=0;const points=[{t,x,vx:v}];
+ while(t<T-1e-12){
+  const d=Math.min(h,T-t);
+  if(method==='euler'){const old=x;x+=d*v;v-=d*ratio*old;}
+  else if(method==='implicit'){const old=x;x=(x+d*v)/(1+d*d*ratio);v=(v-d*ratio*old)/(1+d*d*ratio);}
+  else if(method==='semi'){v-=d*ratio*x;x+=d*v;}
+  else if(method==='verlet'){const a=-ratio*x;x+=d*v+d*d*a/2;v+=d*(a-ratio*x)/2;}
+  else if(method==='rk4'){
+   const k1=[v,-ratio*x],k2=[v+d*k1[1]/2,-ratio*(x+d*k1[0]/2)],k3=[v+d*k2[1]/2,-ratio*(x+d*k2[0]/2)],k4=[v+d*k3[1],-ratio*(x+d*k3[0])];
+   x+=d*(k1[0]+2*k2[0]+2*k3[0]+k4[0])/6;v+=d*(k1[1]+2*k2[1]+2*k3[1]+k4[1])/6;
+  }else throw Error('Unknown method');
+  if(!Number.isFinite(x)||!Number.isFinite(v))break;
+  t+=d;const p={t,x,vx:v};if(t<viewStart)points[0]=p;else points.push(p);
+ }
+ return points;
+}
+const root=document.currentScript.parentElement,canvas=root.querySelector('canvas'),ctx=canvas.getContext('2d');
+const settings={timeStep:.1,viewStart:0,omega:1,showPoints:false},visibility=Object.fromEntries(METHODS.map(m=>[m.id,true]));
+const view={span:20,yMin:-3,yMax:3};
+let results={};
+function rebuild(){for(const m of METHODS)results[m.id]=simulate(m.id,settings.timeStep,200,0,settings.omega);render();}
+let rebuildQueued=false;
+function scheduleRebuild(){if(rebuildQueued)return;rebuildQueued=true;requestAnimationFrame(()=>{rebuildQueued=false;rebuild();});}
+// All navigation is local to this canvas. Pointer events cover mouse and touch.
+function clamp(value,min,max){return Math.max(min,Math.min(max,value));}
+function plotRect(){const r=canvas.getBoundingClientRect();return {left:68,right:r.width-18,top:34,bottom:r.height-48,width:r.width-86,height:r.height-82};}
+function localPoint(e){const r=canvas.getBoundingClientRect();return {x:e.clientX-r.left,y:e.clientY-r.top};}
+function moveTime(dx){settings.viewStart=clamp(settings.viewStart+dx,0,100);render();}
+function zoomAt(xFactor,yFactor,p){
+ const r=plotRect(),ux=clamp((p.x-r.left)/r.width,0,1);
+ const anchorT=settings.viewStart+ux*view.span,span=clamp(view.span*xFactor,.2,100);
+ settings.viewStart=clamp(anchorT-ux*span,0,100);view.span=span;
+ const newYSpan=clamp((view.yMax-view.yMin)*yFactor,.1,1000);
+ view.yMax=newYSpan/2;view.yMin=-newYSpan/2;render();
+}
+canvas.addEventListener('dblclick',e=>{e.preventDefault();settings.viewStart=0;view.span=20;view.yMin=-3;view.yMax=3;render();});
+canvas.addEventListener('wheel',e=>{
+ e.preventDefault();const r=plotRect(),delta=e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?r.height:1),factor=Math.exp(clamp(delta,-200,200)*.003);
+ zoomAt(e.ctrlKey?factor:1,e.ctrlKey?1:factor,localPoint(e));
+},{passive:false});
+const pointers=new Map();
+canvas.addEventListener('pointerdown',e=>{
+ if(e.pointerType==='mouse'&&e.button!==0)return;
+ e.preventDefault();pointers.set(e.pointerId,localPoint(e));canvas.setPointerCapture(e.pointerId);canvas.style.cursor='grabbing';
+});
+canvas.addEventListener('pointermove',e=>{
+ if(!pointers.has(e.pointerId))return;e.preventDefault();
+ const before=Array.from(pointers.values()),old=pointers.get(e.pointerId),point=localPoint(e);pointers.set(e.pointerId,point);
+ const after=Array.from(pointers.values()),r=plotRect();
+ if(pointers.size===1){moveTime((old.x-point.x)*view.span/r.width);return;}
+ const midpoint=a=>({x:(a[0].x+a[1].x)/2,y:(a[0].y+a[1].y)/2});
+ const distance=a=>Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y);
+ const a=midpoint(before),b=midpoint(after),d0=distance(before),d1=distance(after);
+ if(d0>2&&d1>2)zoomAt(d0/d1,d0/d1,b);
+ moveTime((a.x-b.x)*view.span/r.width);
+});
+function releasePointer(e){pointers.delete(e.pointerId);if(canvas.hasPointerCapture(e.pointerId))canvas.releasePointerCapture(e.pointerId);if(!pointers.size)canvas.style.cursor='grab';}
+for(const event of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(event,releasePointer);
+function tickStep(span){const rough=span/5,power=10**Math.floor(Math.log10(rough)),n=rough/power;return (n<=1?1:n<=2?2:n<=5?5:10)*power;}
+function ticks(min,max){const step=tickStep(max-min),out=[];for(let i=Math.ceil((min-1e-10)/step);i*step<=max+1e-10;i++)out.push(Number((i*step).toPrecision(10)));return out;}
+function visiblePoints(points){
+ let lo=0,hi=points.length;
+ while(lo<hi){const mid=(lo+hi)>>1;if(points[mid].t<settings.viewStart)lo=mid+1;else hi=mid;}
+ const start=Math.max(0,lo-1),end=settings.viewStart+view.span;hi=lo;
+ while(hi<points.length&&points[hi].t<=end)hi++;
+ return points.slice(start,Math.min(points.length,hi+1));
+}
+
+function render(){
+ if(!root.isConnected)return;
+ const {width:w,height:h}=canvas.getBoundingClientRect();if(!w||!h)return;
+ const dpr=Math.min(devicePixelRatio||1,3);canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);ctx.setTransform(dpr,0,0,dpr,0,0);
+ ctx.fillStyle='#000';ctx.fillRect(0,0,w,h);
+ const left=68,right=w-18,top=34,bottom=h-48,pw=right-left,ph=bottom-top;
+ const sx=t=>left+(t-settings.viewStart)/view.span*pw,sy=x=>top+(view.yMax-x)/(view.yMax-view.yMin)*ph;
+ ctx.font='11px system-ui,sans-serif';ctx.lineWidth=.7;
+ for(const t of ticks(settings.viewStart,settings.viewStart+view.span)){ctx.strokeStyle='#292929';ctx.beginPath();ctx.moveTo(sx(t),top);ctx.lineTo(sx(t),bottom);ctx.stroke();ctx.fillStyle='#aaa';ctx.textAlign='center';ctx.fillText(t,sx(t),bottom+19);}
+ for(const x of ticks(view.yMin,view.yMax)){ctx.strokeStyle=x===0?'#555':'#292929';ctx.beginPath();ctx.moveTo(left,sy(x));ctx.lineTo(right,sy(x));ctx.stroke();ctx.fillStyle='#aaa';ctx.textAlign='right';ctx.fillText(x,left-9,sy(x)+4);}
+ ctx.fillStyle='#ccc';ctx.textAlign='center';ctx.fillText('Time (s)',(left+right)/2,h-9);
+ const iconRect=root.querySelector('[data-fullscreen="enter"]').getBoundingClientRect(),canvasRect=canvas.getBoundingClientRect();
+ const labelX=iconRect.left+iconRect.width/2-canvasRect.left;
+ ctx.save();ctx.translate(labelX,(top+bottom)/2);ctx.rotate(-Math.PI/2);ctx.textBaseline='middle';ctx.fillText('Position (m)',0,0);ctx.restore();
+ ctx.save();ctx.beginPath();ctx.rect(left,top,pw,ph);ctx.clip();
+ function path(points,color,dash=[]){ctx.strokeStyle=color;ctx.lineWidth=1.8;ctx.setLineDash(dash);ctx.beginPath();points.forEach((p,i)=>i?ctx.lineTo(sx(p.t),sy(p.x)):ctx.moveTo(sx(p.t),sy(p.x)));ctx.stroke();ctx.setLineDash([]);}
+ for(const m of METHODS){if(!visibility[m.id])continue;const pts=visiblePoints(results[m.id]||[]);path(pts,m.color);if(settings.showPoints){ctx.fillStyle=m.color;for(const p of pts){if(p.t<settings.viewStart||p.t>settings.viewStart+view.span||p.x<view.yMin||p.x>view.yMax)continue;ctx.beginPath();ctx.arc(sx(p.t),sy(p.x),2.5,0,2*Math.PI);ctx.fill();}}}
+ // Draw the exact solution last so overlaps remain identifiable.
+ path(Array.from({length:1001},(_,i)=>({t:settings.viewStart+view.span*i/1000,x:Math.cos(settings.omega*(settings.viewStart+view.span*i/1000))})),'#ddd',[5,5]);ctx.restore();
+
+}
+const enter=root.querySelector('[data-fullscreen="enter"]'),leave=root.querySelector('[data-fullscreen="leave"]');let full=false,oldOverflow='';
+function fullscreen(on){if(on===full)return;if(on)document.dispatchEvent(new CustomEvent('numerical-demo-fullscreen',{detail:root}));full=on;if(on){oldOverflow=document.body.style.overflowY;document.body.style.overflowY='hidden';}else document.body.style.overflowY=oldOverflow;root.classList.toggle('is-fullscreen',on);enter.style.visibility=on?'hidden':'visible';leave.style.visibility=on?'visible':'hidden';render();}
+for(const [icon,on] of [[enter,true],[leave,false]]){icon.addEventListener('click',()=>fullscreen(on));icon.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();fullscreen(on);}});}
+window.addEventListener('keydown',e=>{if(e.key==='Escape'&&full)fullscreen(false);});
+document.addEventListener('numerical-demo-fullscreen',e=>{if(e.detail!==root&&full)fullscreen(false);});
+import('https://cdn.jsdelivr.net/npm/lil-gui@0.21.0/+esm').then(({default:GUI})=>{
+ if(!root.isConnected)return;const gui=new GUI({container:root,title:'Controls',width:230});
+ const methods=gui.addFolder('Methods');
+ for(const m of METHODS){const c=methods.add(visibility,m.id).name(m.name).onChange(render);c.domElement.querySelector('.lil-name').style.color=m.color;}
+ const env=gui.addFolder('Environments');
+ const logStep={value:Math.log10(settings.timeStep)};
+ const step=env.add(logStep,'value',Math.log10(.01),Math.log10(.5)).name('Time step (s)')
+  .onChange(value=>{settings.timeStep=clamp(10**value,.01,.5);scheduleRebuild();});
+ // Keep the slider logarithmic while displaying/editing seconds in its number field.
+ const originalInput=step.domElement.querySelector('input'),input=originalInput.cloneNode(true);
+ originalInput.replaceWith(input);input.type='number';input.min='.01';input.max='.5';input.step='any';
+ let editingStep=false;
+ const update=step.updateDisplay.bind(step);
+ step.updateDisplay=()=>{update();if(!editingStep)input.value=Number(settings.timeStep.toPrecision(5));return step;};
+ function commitTimeStep(){
+  const value=input.valueAsNumber;
+  if(Number.isFinite(value)){settings.timeStep=clamp(value,.01,.5);step.setValue(Math.log10(settings.timeStep));scheduleRebuild();}
+  step.updateDisplay();
+ }
+ input.addEventListener('focus',()=>{editingStep=true;});
+ input.addEventListener('input',()=>{const value=input.valueAsNumber;if(Number.isFinite(value)&&value>=.01&&value<=.5)step.setValue(Math.log10(value));});
+ input.addEventListener('change',commitTimeStep);
+ input.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();input.blur();}});
+ input.addEventListener('blur',()=>{editingStep=false;commitTimeStep();});
+ input.addEventListener('wheel',e=>{e.preventDefault();},{passive:false});
+ step.updateDisplay();
+ step.domElement.title='Logarithmic scale: 0.01–0.5 seconds. Fixed step for Euler, RK4 and Verlet; maximum step for RK45.';
+ const frequency=env.add(settings,'omega',.1,3,.1).name('ω (rad/s)').onChange(rebuild);
+ frequency.domElement.title='Natural angular frequency of the undamped oscillator: acceleration = −ω²x.';
+ env.add(settings,'showPoints').name('Show step points').onChange(render);
+ if(canvas.getBoundingClientRect().width<580)gui.close();
+}).catch(()=>console.warn('Spring–mass controls could not load. The default graph remains visible.'));
+new ResizeObserver(render).observe(canvas);rebuild();
+
+})();
+</script>
+</div>

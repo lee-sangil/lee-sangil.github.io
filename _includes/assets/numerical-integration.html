@@ -1,0 +1,223 @@
+<div class="numerical-integration-demo">
+<style>
+.numerical-integration-demo{position:relative;width:100%;background:#131b27;border-radius:6px;overflow:hidden}
+.numerical-integration-demo > .lil-gui{position:absolute;top:0;right:0;z-index:2;max-width:100%;--width:230px;--name-width:56%}
+/* Keep font sizes consistent while retaining lil-gui touch target spacing. */
+.numerical-integration-demo > .lil-gui.lil-root{--font-size:11px;--input-font-size:11px;max-height:100%;overflow-y:auto;overscroll-behavior:contain}
+.numerical-integration-demo .lil-gui label.lil-controller{color:inherit;margin-bottom:0}
+.numerical-integration-demo canvas{display:block;width:100%;height:auto;aspect-ratio:20/13;min-height:340px;touch-action:none;cursor:crosshair;outline-offset:-3px}
+.numerical-integration-demo canvas:focus:not(:focus-visible),
+.numerical-integration-demo .lil-gui :focus:not(:focus-visible){outline:none!important;box-shadow:none!important}
+.numerical-integration-demo canvas:focus-visible{outline:2px solid #aaa;outline-offset:-2px}
+.numerical-integration-demo .fullscreen{fill:lightgray;position:absolute;top:1vh;left:1vw;margin:5px;width:24px;height:24px;cursor:pointer;z-index:10}
+.numerical-integration-demo .fullscreen:hover{background-color:rgba(255,255,255,.3);border-radius:50%}
+.numerical-integration-demo [data-fullscreen="leave"]{visibility:hidden}
+.numerical-integration-demo.is-fullscreen{position:fixed;top:0;left:0;width:100%;height:100vh;height:100dvh;z-index:1000;border-radius:0}
+.numerical-integration-demo.is-fullscreen canvas{height:100%;min-height:0;aspect-ratio:auto}
+.numerical-integration-demo .lil-gui label.lil-boolean{display:flex;align-items:center}
+.numerical-integration-demo .lil-gui .lil-boolean .lil-name{flex:1;min-width:0}
+.numerical-integration-demo .lil-gui .lil-boolean .lil-widget{flex:0 0 20px;margin-left:auto}
+.numerical-integration-demo .lil-gui .lil-number input{text-align:right;padding-right:6px}
+</style>
+<canvas width="1000" height="650" tabindex="0" role="application" aria-label="Draw a path to compare numerical integration methods. Release to start automatic looping playback. Use the colored method toggles in the upper-right panel to hide or show each path. Press N to clear.">Canvas 2D is required for this interactive demo.</canvas>
+<svg class="fullscreen" data-fullscreen="enter" role="button" tabindex="0" aria-label="Enter Fullscreen" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><title>Enter Fullscreen</title><path d="M5,5H10V7H7V10H5V5M14,5H19V10H17V7H14V5M17,14H19V19H14V17H17V14M10,17V19H5V14H7V17H10Z" /></svg>
+<svg class="fullscreen" data-fullscreen="leave" role="button" tabindex="0" aria-label="Leave Fullscreen" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><title>Leave Fullscreen</title><path d="M14,14H19V16H16V19H14V14M5,14H10V19H8V16H5V14M8,5H10V10H5V8H8V5M19,8V10H14V5H16V8H19Z" /></svg>
+<script>
+(()=>{
+
+
+
+'use strict';
+// Pure numerical core. No reference positions are consulted by the steppers.
+const METHODS=[{id:'euler',name:'명시적 Euler',color:'#ffb454'},{id:'implicit',name:'Implicit Euler',color:'#e8d66c'},{id:'semi',name:'Semi-implicit Euler',color:'#67c8e8'},{id:'verlet',name:'Velocity Verlet',color:'#9da9ff'},{id:'rk4',name:'RK4',color:'#76dcac'},{id:'rk45',name:'RK45',color:'#f181bb'}];
+const RK45_RTOL=1e-3,RK45_ATOL=1e-6;
+function buildReference(raw,sigma){
+ const T=raw[raw.length-1].t;if(!(T>0))throw Error('양의 기록 시간이 필요합니다.');
+ const count=Math.min(300,Math.max(40,Math.ceil(T/.02))),samples=[];let j=0;
+ for(let i=0;i<=count;i++){const t=T*i/count;while(j+1<raw.length-1&&raw[j+1].t<t)j++;const a=raw[j],b=raw[j+1],u=Math.max(0,Math.min(1,(t-a.t)/(b.t-a.t||1)));samples.push({t,x:a.x+(b.x-a.x)*u,y:a.y+(b.y-a.y)*u});}
+ function at(t){
+  // Shift exponents by their maximum to keep normalized weights finite.
+  let max=-Infinity;for(const p of samples)max=Math.max(max,-.5*((t-p.t)/sigma)**2);
+  let w=0,w1=0,w2=0,x=0,y=0,x1=0,y1=0,x2=0,y2=0;
+  for(const p of samples){const q=(p.t-t)/(sigma*sigma),g=Math.exp(-.5*((t-p.t)/sigma)**2-max),d2=q*q-1/(sigma*sigma);w+=g;w1+=g*q;w2+=g*d2;x+=g*p.x;y+=g*p.y;x1+=g*q*p.x;y1+=g*q*p.y;x2+=g*d2*p.x;y2+=g*d2*p.y;}
+  x/=w;y/=w;const vx=x1/w-x*w1/w,vy=y1/w-y*w1/w;return {x,y,vx,vy,ax:x2/w-x*w2/w-2*vx*w1/w,ay:y2/w-y*w2/w-2*vy*w1/w};
+ }
+ return {T,at};
+}
+function integrate(ref,h,method){
+ if(method==='rk45')return integrateRK45(ref,h);
+ const initial=ref.at(0),out=[{t:0,x:initial.x,y:initial.y,vx:initial.vx,vy:initial.vy}];
+ const acceleration=t=>{const a=ref.at(t);return [a.ax,a.ay];};
+ let s=out[0];
+ while(s.t<ref.T-1e-12){const d=Math.min(h,ref.T-s.t),t=s.t,[ax,ay]=acceleration(t);let {x,y,vx,vy}=s;
+  if(method==='euler'){x+=d*vx;y+=d*vy;vx+=d*ax;vy+=d*ay;}
+  else if(method==='implicit'){const [bx,by]=acceleration(t+d);vx+=d*bx;vy+=d*by;x+=d*vx;y+=d*vy;}
+  else if(method==='semi'){vx+=d*ax;vy+=d*ay;x+=d*vx;y+=d*vy;}
+  else if(method==='verlet'){x+=d*vx+.5*d*d*ax;y+=d*vy+.5*d*d*ay;const [bx,by]=acceleration(t+d);vx+=.5*d*(ax+bx);vy+=.5*d*(ay+by);}
+  else if(method==='rk4'){
+   // RK4 applied to state (x,y,vx,vy); acceleration depends only on time.
+   const [mx,my]=acceleration(t+d/2),[bx,by]=acceleration(t+d);
+   x+=d*vx+d*d*(ax+2*mx)/6;y+=d*vy+d*d*(ay+2*my)/6;
+   vx+=d*(ax+4*mx+bx)/6;vy+=d*(ay+4*my+by)/6;
+  }else throw Error('Unknown method');
+  s={t:t+d,x,y,vx,vy};out.push(s);
+ }
+ return out;
+}
+// Dormand-Prince 5(4), with quartic dense output (Shampine).
+// Coefficients: Dormand & Prince (1980); see SciPy integrate/_ivp/rk.py.
+const DP_C=[0,1/5,3/10,4/5,8/9,1,1];
+const DP_A=[[],[1/5],[3/40,9/40],[44/45,-56/15,32/9],[19372/6561,-25360/2187,64448/6561,-212/729],[9017/3168,-355/33,46732/5247,49/176,-5103/18656],[35/384,0,500/1113,125/192,-2187/6784,11/84]];
+const DP_B5=[35/384,0,500/1113,125/192,-2187/6784,11/84,0];
+const DP_B4=[5179/57600,0,7571/16695,393/640,-92097/339200,187/2100,1/40];
+const DP_P=[
+ [1,-8048581381/2820520608,8663915743/2820520608,-12715105075/11282082432],
+ [0,0,0,0],
+ [0,131558114200/32700410799,-68118460800/10900136933,87487479700/32700410799],
+ [0,-1754552775/470086768,14199869525/1410260304,-10690763975/1880347072],
+ [0,127303824393/49829197408,-318862633887/49829197408,701980252875/199316789632],
+ [0,-282668133/205662961,2019193451/616988883,-1453857185/822651844],
+ [0,40617522/29380423,-110615467/29380423,69997945/29380423]
+];
+function solveRK45(derivative,initial,tEnd,maxStep,rtol=RK45_RTOL,atol=RK45_ATOL){
+ if(!(tEnd>0&&maxStep>0&&rtol>0&&atol>0))throw Error('Invalid RK45 parameters');
+ const point=(t,z)=>({t,x:z[0],y:z[1],vx:z[2],vy:z[3]});
+ let t=0,z=initial.slice(),h=Math.min(maxStep,tEnd),first=derivative(0,z),rejected=false;
+ const out=[point(t,z)];out.stats={accepted:0,rejected:0};
+ for(let attempts=0;t<tEnd;attempts++){
+  if(attempts>=100000)throw Error('RK45 step limit exceeded');
+  const remaining=tEnd-t,d=Math.min(h,maxStep,remaining),nextT=d===remaining?tEnd:t+d;
+  if(nextT===t||d<32*Number.EPSILON*Math.max(1,Math.abs(t)))throw Error('RK45 step too small');
+  const k=[first];
+  for(let stage=1;stage<7;stage++){
+   const trial=z.map((v,i)=>v+d*DP_A[stage].reduce((sum,a,j)=>sum+a*k[j][i],0));
+   k.push(derivative(stage>=5?nextT:t+DP_C[stage]*d,trial));
+  }
+  const next=z.map((v,i)=>v+d*DP_B5.reduce((sum,b,j)=>sum+b*k[j][i],0));
+  const errors=z.map((v,i)=>d*DP_B5.reduce((sum,b,j)=>sum+(b-DP_B4[j])*k[j][i],0));
+  const errorNorm=Math.sqrt(errors.reduce((sum,e,i)=>sum+(e/(atol+rtol*Math.max(Math.abs(z[i]),Math.abs(next[i]))))**2,0)/z.length);
+  if(!Number.isFinite(errorNorm)||next.some(v=>!Number.isFinite(v)))throw Error('Nonfinite RK45 state');
+  let factor=errorNorm===0?5:Math.max(.2,Math.min(5,.9*errorNorm**(-1/5)));
+  if(errorNorm<=1){
+   const p=point(nextT,next);
+   p.dense={h:d,q:z.map((_,i)=>DP_P[0].map((__,power)=>k.reduce((sum,ki,j)=>sum+ki[i]*DP_P[j][power],0)))};
+   out.push(p);out.stats.accepted++;
+   t=nextT;z=next;first=k[6];
+   if(rejected)factor=Math.min(1,factor);
+   rejected=false;
+  }else {out.stats.rejected++;rejected=true;factor=Math.min(1,factor);}
+  h=Math.min(maxStep,d*factor);
+ }
+ return out;
+}
+function integrateRK45(ref,maxStep,rtol=RK45_RTOL,atol=RK45_ATOL){
+ const p=ref.at(0),derivative=(t,z)=>{const a=ref.at(t);return [z[2],z[3],a.ax,a.ay];};
+ return solveRK45(derivative,[p.x,p.y,p.vx,p.vy],ref.T,maxStep,rtol,atol);
+}
+function stateAt(points,t,useDense=true){
+ let lo=0,hi=points.length-1;
+ while(lo+1<hi){const m=(lo+hi)>>1;if(points[m].t<=t)lo=m;else hi=m;}
+ const a=points[lo],b=points[hi],u=Math.max(0,Math.min(1,(t-a.t)/(b.t-a.t||1)));
+ if(useDense&&b.dense){const evaluate=(base,q)=>base+b.dense.h*u*(q[0]+u*(q[1]+u*(q[2]+u*q[3])));return {x:evaluate(a.x,b.dense.q[0]),y:evaluate(a.y,b.dense.q[1])};}
+ return {x:a.x+(b.x-a.x)*u,y:a.y+(b.y-a.y)*u};
+}
+// UI: the canvas fills the demo; the Methods panel identifies each path.
+const root=document.currentScript.parentElement,canvas=root.querySelector('canvas'),ctx=canvas.getContext('2d');
+const enterFullscreen=root.querySelector('[data-fullscreen="enter"]'),leaveFullscreen=root.querySelector('[data-fullscreen="leave"]');
+let fullscreen=false,previousOverflowY='';
+function toggleFullscreen(status){
+ if(fullscreen===status)return;
+ if(status)document.dispatchEvent(new CustomEvent('numerical-demo-fullscreen',{detail:root}));
+ fullscreen=status;
+ if(status){previousOverflowY=document.body.style.overflowY;document.body.style.overflowY='hidden';}
+ else document.body.style.overflowY=previousOverflowY;
+ root.classList.toggle('is-fullscreen',status);
+ enterFullscreen.style.visibility=status?'hidden':'visible';
+ leaveFullscreen.style.visibility=status?'visible':'hidden';
+ render();
+}
+for(const [icon,status] of [[enterFullscreen,true],[leaveFullscreen,false]]){
+ icon.addEventListener('click',()=>toggleFullscreen(status));
+ icon.addEventListener('keydown',event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleFullscreen(status);}});
+}
+window.addEventListener('keydown',event=>{if(event.key==='Escape'&&fullscreen)toggleFullscreen(false);});
+document.addEventListener('numerical-demo-fullscreen',event=>{if(event.detail!==root&&fullscreen)toggleFullscreen(false);});
+const LABELS={euler:'Explicit Euler',implicit:'Implicit Euler',semi:'Semi-implicit Euler',rk45:'RK45',rk4:'RK4',verlet:'Verlet'};
+const EMPTY_HINT='Drag to draw a path';
+const settings={timeStep:.05,showPoints:false,loop:true,speed:1,clear:clearPath};
+const methodVisibility=Object.fromEntries(METHODS.map(m=>[m.id,true]));
+const visibilityControllers=new Map();
+let raw=[],ref=null,results={},referenceLine=[],visible=new Set(METHODS.map(m=>m.id));
+let drawing=false,pointerId=null,startStamp=0,playTime=0,lastFrame=0,cycleTime=0,active=false;
+let width=1000,height=650,planeHeight=650,hint=EMPTY_HINT;
+function setMethodVisibility(id,value){
+ methodVisibility[id]=value;
+ if(value)visible.add(id);else visible.delete(id);
+ visibilityControllers.get(id)?.updateDisplay();
+ render();
+}
+function line(points,color,lineWidth=2,dash=[]){if(!points.length)return;ctx.beginPath();ctx.strokeStyle=color;ctx.lineWidth=lineWidth;ctx.setLineDash(dash);points.forEach((p,i)=>i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y));ctx.stroke();ctx.setLineDash([]);}
+function screen(p){return {x:p.x/1000*width,y:(1-p.y/600)*planeHeight};}
+function rebuild(){
+ if(raw.length<3||raw.at(-1).t<.1){ref=null;active=false;hint=EMPTY_HINT;render();return;}
+ const T=raw.at(-1).t;ref=buildReference(raw,Math.max(.025,T*.0275));const h=settings.timeStep;
+ results={};
+ for(const m of METHODS)results[m.id]=integrate(ref,h,m.id);
+ referenceLine=Array.from({length:501},(_,i)=>ref.at(ref.T*i/500));playTime=0;cycleTime=0;lastFrame=0;active=true;hint='';render();
+}
+function render(){
+ const r=canvas.getBoundingClientRect(),dpr=Math.min(window.devicePixelRatio||1,3);width=r.width;height=r.height;planeHeight=height;const cw=Math.round(width*dpr),ch=Math.round(height*dpr);if(canvas.width!==cw||canvas.height!==ch){canvas.width=cw;canvas.height=ch;}ctx.setTransform(dpr,0,0,dpr,0,0);ctx.fillStyle='#000000';ctx.fillRect(0,0,width,height);
+ ctx.save();ctx.beginPath();ctx.rect(0,0,width,planeHeight);ctx.clip();
+ {for(let x=0;x<=1000;x+=100)line([screen({x,y:0}),screen({x,y:600})],'#262626',.7);for(let y=0;y<=600;y+=100)line([screen({x:0,y}),screen({x:1000,y})],'#262626',.7);}
+ if(drawing)line(raw.map(screen),'#9ca9bd',1.5,[3,4]);
+ if(ref){line(referenceLine.map(screen),'#b9c8dd',1.5);for(const m of METHODS){if(!visible.has(m.id))continue;const pts=results[m.id],partial=pts.filter(p=>p.t<=playTime);partial.push(stateAt(pts,playTime,false));line(partial.map(screen),m.color,2);if(settings.showPoints){ctx.fillStyle=m.color;for(const q of pts){if(q.t>playTime+1e-10)break;const v=screen(q);ctx.beginPath();ctx.arc(v.x,v.y,2.5,0,Math.PI*2);ctx.fill();}}const p=screen(stateAt(pts,playTime,false));ctx.fillStyle=m.color;ctx.beginPath();ctx.arc(p.x,p.y,4,0,Math.PI*2);ctx.fill();}const p=screen(ref.at(playTime));ctx.strokeStyle='#e9f2ff';ctx.lineWidth=1.5;ctx.beginPath();ctx.arc(p.x,p.y,6,0,Math.PI*2);ctx.stroke();}
+ if(!drawing&&hint){ctx.fillStyle='#8e9eb6';ctx.font='15px system-ui, sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(hint,width/2,height/2);ctx.textAlign='start';}ctx.restore();
+
+}
+function pointerPosition(e){const r=canvas.getBoundingClientRect();return {x:e.clientX-r.left,y:e.clientY-r.top};}
+function record(e){const p=pointerPosition(e),t=Math.min(15,Math.max(0,(e.timeStamp-startStamp)/1000)),sample={x:Math.max(0,Math.min(1000,p.x/width*1000)),y:Math.max(0,Math.min(600,(1-p.y/planeHeight)*600)),t};if(!raw.length||t>raw.at(-1).t+1e-5)raw.push(sample);}
+canvas.addEventListener('pointerdown',e=>{if(pointerId!==null||e.button!==0)return;const p=pointerPosition(e);if(p.y>=planeHeight)return;canvas.focus();pointerId=e.pointerId;canvas.setPointerCapture(pointerId);drawing=true;active=false;startStamp=e.timeStamp;raw=[];ref=null;playTime=0;record(e);render();});
+canvas.addEventListener('pointermove',e=>{if(!drawing||e.pointerId!==pointerId)return;const events=e.getCoalescedEvents?.()||[];for(const p of events.length?events:[e])record(p);if(raw.at(-1).t>=15)finish();else render();});
+function finish(e){if(!drawing||e&&e.pointerId!==pointerId)return;if(e)record(e);const id=pointerId;pointerId=null;drawing=false;if(canvas.hasPointerCapture(id))canvas.releasePointerCapture(id);rebuild();}
+canvas.addEventListener('pointerup',finish);canvas.addEventListener('lostpointercapture',()=>finish());canvas.addEventListener('pointercancel',()=>{if(!drawing)return;drawing=false;pointerId=null;raw=[];ref=null;active=false;hint=EMPTY_HINT;render();});
+function clearPath(){if(pointerId!==null&&canvas.hasPointerCapture(pointerId))canvas.releasePointerCapture(pointerId);drawing=false;pointerId=null;ref=null;raw=[];active=false;lastFrame=0;hint=EMPTY_HINT;render();}
+function restart(){if(!ref||drawing)return;playTime=0;cycleTime=0;lastFrame=0;active=true;render();}
+canvas.addEventListener('keydown',e=>{if(e.code==='KeyN')clearPath();if(e.code==='KeyR')restart();});
+// Keep the demo usable while the optional control library loads.
+import('https://cdn.jsdelivr.net/npm/lil-gui@0.21.0/+esm').then(({default:GUI})=>{
+ if(!root.isConnected)return;
+ const gui=new GUI({container:root,title:'Controls',width:230});
+ const methods=gui.addFolder('Methods');
+ for(const m of METHODS){
+  const control=methods.add(methodVisibility,m.id).name(LABELS[m.id]).onChange(value=>setMethodVisibility(m.id,value));
+  control.domElement.querySelector('.lil-name').style.color=m.color;
+  visibilityControllers.set(m.id,control);
+ }
+ const controls=gui.addFolder('Environments');
+ const stepControl=controls.add(settings,'timeStep',.005,.1,.005).name('Time step (s)').onFinishChange(()=>{if(ref&&!drawing)rebuild();});
+ stepControl.domElement.title='Fixed step for Euler, RK4 and Verlet; maximum step for adaptive RK45.';
+ controls.add(settings,'showPoints').name('Show step points').onChange(render);
+ controls.add(settings,'loop').name('Loop playback').onChange(value=>{lastFrame=0;if(value&&ref&&!drawing&&!active)restart();});
+ controls.add(settings,'speed',.25,1,.25).name('Playback speed');
+ controls.add(settings,'clear').name('Clear path');
+ if(canvas.getBoundingClientRect().width<580)gui.close();
+}).catch(()=>{console.warn('Numerical integration controls could not load. Drawing and playback remain available.');});
+
+new ResizeObserver(render).observe(canvas);
+function frame(stamp){
+ if(!root.isConnected)return;
+ if(drawing&&stamp-startStamp>=15000){const p=raw.at(-1);if(p.t<15)raw.push({...p,t:15});finish();}
+ if(active&&ref&&!drawing){
+  if(lastFrame)cycleTime+=(stamp-lastFrame)/1000*settings.speed;
+  lastFrame=stamp;
+  if(settings.loop){cycleTime%=ref.T+.8;playTime=Math.min(ref.T,cycleTime);}
+  else {playTime=Math.min(ref.T,cycleTime);if(cycleTime>=ref.T){cycleTime=ref.T;active=false;lastFrame=0;}}
+  render();
+ }else lastFrame=0;
+ requestAnimationFrame(frame);
+}render();requestAnimationFrame(frame);
+
+
+})();
+</script>
+</div>

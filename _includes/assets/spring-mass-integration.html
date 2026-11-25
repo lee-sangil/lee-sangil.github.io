@@ -128,9 +128,12 @@ canvas.addEventListener('pointermove',e=>{
  const after=Array.from(pointers.values()),r=plotRect();
  if(pointers.size===1){moveTime((old.x-point.x)*view.span/r.width);return;}
  const midpoint=a=>({x:(a[0].x+a[1].x)/2,y:(a[0].y+a[1].y)/2});
- const distance=a=>Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y);
- const a=midpoint(before),b=midpoint(after),d0=distance(before),d1=distance(after);
- if(d0>2&&d1>2)zoomAt(d0/d1,d0/d1,b);
+ // Regularize each axis independently so nearly aligned fingers do not cause sudden zoom jumps.
+ const axisDistance=(points,axis)=>Math.hypot(points[0][axis]-points[1][axis],24);
+ const a=midpoint(before),b=midpoint(after);
+ const xFactor=axisDistance(before,'x')/axisDistance(after,'x');
+ const yFactor=axisDistance(before,'y')/axisDistance(after,'y');
+ zoomAt(xFactor,yFactor,a);
  moveTime((a.x-b.x)*view.span/r.width);
 });
 function releasePointer(e){pointers.delete(e.pointerId);if(canvas.hasPointerCapture(e.pointerId))canvas.releasePointerCapture(e.pointerId);if(!pointers.size)canvas.style.cursor='grab';}

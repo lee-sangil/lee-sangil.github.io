@@ -106,10 +106,18 @@ void main() {
 
 ## Repetitive Pattern
 
-|                                       |                                       |
-| ------------------------------------- | ------------------------------------- |
-| ![](https://i.imgur.com/w388eb0.jpeg) | ![](https://i.imgur.com/7b1TUdB.jpeg) |
-| ![](https://i.imgur.com/z0xbzwp.jpeg) | ![](https://i.imgur.com/J2D9wxN.jpeg) |
+<table role="presentation" style="width: fit-content; max-width: 100%; margin-left: auto; margin-right: auto;">
+  <tbody>
+    <tr>
+      <td><img class="image" referrerpolicy="no-referrer" src="https://i.imgur.com/w388eb0.jpeg"></td>
+      <td><img class="image" referrerpolicy="no-referrer" src="https://i.imgur.com/7b1TUdB.jpeg"></td>
+    </tr>
+    <tr>
+      <td><img class="image" referrerpolicy="no-referrer" src="https://i.imgur.com/z0xbzwp.jpeg"></td>
+      <td><img class="image" referrerpolicy="no-referrer" src="https://i.imgur.com/J2D9wxN.jpeg"></td>
+    </tr>
+  </tbody>
+</table>
 
 When zooming out on most complicated natural texture, you can see they are patterned. To divide a range [0, 1] into multiple [0, 1] s, we use `fract()` function. 
 ```glsl

@@ -24,3 +24,4 @@ I accept donations using <a href="https://buymeacoffee.com/sangillee/">this link
 
 ## Supporters
 - Y. Kim
+- Torsten (1mak)

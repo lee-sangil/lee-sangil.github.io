@@ -541,7 +541,7 @@ $$
 \leq1.
 $$
 
-The energy stays bounded, with an order, $$s^2=(h\omega)^2$$. This explains why velocity Verlet has a smaller energy fluctuation than semi-implicit Euler for a sufficiently small step. For this particular initial state, its energy fluctuates below the exact value, rather than symmetrically around it. In the figure below, since their energies are computed through a simulation set to $$s=h\omega=0.1$$, so the amplitude of energy fluctuations is approximately 0.5 (semi-implicit Euler) and 0.00125 (velocity Verlet).
+The energy stays bounded, with an order, $$s^2=(h\omega)^2$$. This explains why velocity Verlet has a smaller energy fluctuation than semi-implicit Euler for a sufficiently small step. For this particular initial state, its energy fluctuates below the exact value, rather than symmetrically around it. In the figure below, since their energies are computed through a simulation set to $$s=h\omega=0.1$$, so the amplitude of energy fluctuations is approximately 0.05 (semi-implicit Euler) and 0.00125 (velocity Verlet).
 
 <img class="imageWideFull" referrerpolicy="no-referrer" src="https://i.imgur.com/bg9YYma.png"/>
 

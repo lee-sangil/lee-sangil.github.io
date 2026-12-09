@@ -38,10 +38,18 @@
       {% endfor %}
     {% endif %}
     <span class="page__meta-sep"></span>
-    <span class="page__meta-comments">
+    {% capture comment_count_markup %}
       <i class="far fa-fw fa-comment" aria-hidden="true"></i>
       <span class="comment_count" pathname="{{ comment_pathname }}">0</span>
-    </span>
+    {% endcapture %}
+    {% if document == page and page.layout == 'single' %}
+    <a class="page__meta-comments" href="#post-comments" data-scroll-ignore>
+      <span class="visually-hidden">{% if document.lang == 'ko' %}댓글{% else %}Comments{% endif %}</span>
+      {{ comment_count_markup }}
+    </a>
+    {% else %}
+    <span class="page__meta-comments">{{ comment_count_markup }}</span>
+    {% endif %}
     {% endif %}
 
     {% if document.show_likes %}

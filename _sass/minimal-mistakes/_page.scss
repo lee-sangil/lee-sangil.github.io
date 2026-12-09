@@ -387,6 +387,10 @@ body {
   padding-right: 0.5em;
 }
 
+#post-comments {
+  scroll-margin-top: 100px;
+}
+
 /* 좋아요: 댓글 아이콘/숫자와 동일한 스타일 */
 .page__meta-likes {
   .heart-svg {

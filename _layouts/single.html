@@ -91,8 +91,9 @@ layout: default
             {% include post-support.html %}
           {% endif %}
 
-          {% if jekyll.environment == 'production' and page.comments %}
+          {% if page.comments %}
           {% assign discussion_term = en_post_url | remove_first: '/' %}
+          <div id="post-comments" class="giscus"></div>
           <script src="https://giscus.app/client.js"
           data-repo="lee-sangil/lee-sangil.github.io"
           data-repo-id="MDEwOlJlcG9zaXRvcnkzNTI5MDU2MTg="

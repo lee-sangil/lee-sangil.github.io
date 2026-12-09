@@ -1,3 +1,14 @@
+const postComments = document.getElementById('post-comments');
+if (postComments) {
+  document.querySelectorAll('.page__meta-comments[href="#post-comments"]').forEach((link) => {
+    link.addEventListener('click', (event) => {
+      event.preventDefault();
+      const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      postComments.scrollIntoView({ behavior: reduceMotion ? 'instant' : 'smooth' });
+    });
+  });
+}
+
 // Read every Discussion page before treating an unmatched post as having no comments.
 $(document).ready(async function() {
   const tags = document.querySelectorAll('.comment_count[pathname]');
